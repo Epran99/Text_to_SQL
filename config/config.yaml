@@ -1,0 +1,92 @@
+# Global project configuration
+
+project:
+  name: "text_sql_slm_study"
+  description: "Exploring Ability of SLMs in Database Study"
+  seed: 42
+
+# Models to evaluate
+models:
+  - name: "EleutherAI/gpt-neo-1.3B"
+    family: "gpt-neo"
+    size: "1.3B"
+    quantization: null
+  - name: "EleutherAI/pythia-2.8b"
+    family: "pythia"
+    size: "2.8B"
+    quantization: null
+  - name: "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
+    family: "tinyllama"
+    size: "1.1B"
+    quantization: null
+  - name: "HuggingFaceH4/zephyr-7b-beta"
+    family: "zephyr"
+    size: "7B"
+    quantization: "4bit"
+  - name: "google/gemma-2b-it"
+    family: "gemma"
+    size: "2B"
+    quantization: null
+  - name: "microsoft/phi-1_5"
+    family: "phi"
+    size: "1.5B"
+    quantization: null
+  - name: "openlm-research/open_llama_3b"
+    family: "open-llama"
+    size: "3B"
+    quantization: null
+  - name: "microsoft/phi-3-mini-4k-instruct"
+    family: "phi"
+    size: "3.8B"
+    quantization: null
+
+# Benchmarks
+benchmarks:
+  spider:
+    path: "data/raw/spider"
+    split: "dev"
+  bird:
+    path: "data/raw/bird"
+    split: "dev"
+  wikisql:
+    path: "data/raw/wikisql"
+    split: "test"
+
+# Prompting strategies
+prompting:
+  strategies:
+    - "zero_shot"
+    - "few_shot"
+    - "chain_of_thought"
+  few_shot_examples: 3
+  max_tokens: 512
+  temperature: 0.0
+
+# Evaluation
+evaluation:
+  metrics:
+    - "execution_accuracy"
+    - "exact_match"
+    - "valid_sql_rate"
+  timeout_seconds: 30
+
+# Inference
+inference:
+  batch_size: 1
+  max_new_tokens: 512
+  device: "cuda"  # "cuda", "cpu", "auto"
+  dtype: "float16"  # "float16", "bfloat16", "float32"
+
+# Logging
+logging:
+  level: "INFO"
+  log_dir: "experiments/logs"
+  use_wandb: false
+  wandb_project: "slm-text-to-sql"
+
+# Output
+output:
+  results_dir: "results"
+  predictions_dir: "results/predictions"
+  figures_dir: "results/figures"
+  tables_dir: "results/tables"

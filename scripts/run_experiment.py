@@ -1,0 +1,325 @@
+"""
+Experiment runner — executes experiments defined in experiment_plan.yaml.
+
+Usage:
+    python scripts/run_experiment.py --experiment E1
+    python scripts/run_experiment.py --experiment E2 --model phi-3-3.8b
+    python scripts/run_experiment.py --experiment E1 --benchmark spider --limit 50
+"""
+
+import argparse
+import csv
+import json
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+from loguru import logger
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from src.data.loader import BenchmarkLoader
+from src.data.preprocessor import DataPreprocessor
+from src.evaluation.metrics import compute_metrics, is_valid_sql
+from src.models.slm_wrapper import SLMWrapper
+from src.prompts.templates import PromptBuilder
+from src.utils.logger import setup_logger
+
+
+# ------------------------------------------------------------------ #
+#  Helpers
+# ------------------------------------------------------------------ #
+
+def load_plan(plan_path: str = "experiments/experiment_plan.yaml") -> dict:
+    with open(plan_path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def get_all_models(plan: dict) -> list[dict]:
+    """Flatten base + instruct model lists."""
+    models = []
+    for group in ["base_models", "instruct_models"]:
+        models.extend(plan["models"].get(group, []))
+    return models
+
+
+def resolve_models(plan: dict, model_filter: str | None) -> list[dict]:
+    """Return list of model configs, optionally filtered by id."""
+    all_models = get_all_models(plan)
+    if model_filter and model_filter != "all":
+        ids = [m.strip() for m in model_filter.split(",")]
+        return [m for m in all_models if m["id"] in ids]
+    return all_models
+
+
+def run_single(
+    model_cfg: dict,
+    benchmark: str,
+    split: str,
+    prompt_strategy: str,
+    plan: dict,
+    limit: int | None = None,
+    few_shot_examples: list | None = None,
+) -> dict:
+    """Run inference + evaluation for one (model, benchmark, strategy) combo."""
+
+    run_id = f"{model_cfg['id']}_{benchmark}_{prompt_strategy}"
+    logger.info(f"=== RUN: {run_id} ===")
+
+    # 1. Load data
+    bench_cfg = plan["benchmarks"][benchmark]
+    loader = BenchmarkLoader(bench_cfg["path"].rsplit("/", 1)[0])
+    # Reconstruct data dir properly
+    data_dir = "data/raw"
+    loader = BenchmarkLoader(data_dir)
+    examples = loader.load(benchmark, split)
+
+    if limit:
+        examples = examples[:limit]
+
+    if not examples:
+        logger.error(f"No examples loaded for {benchmark}/{split}")
+        return {"run_id": run_id, "error": "no data"}
+
+    logger.info(f"Loaded {len(examples)} examples")
+
+    # 2. Load model
+    model = SLMWrapper(
+        model_name=model_cfg["name"],
+        quantization=model_cfg.get("quantization"),
+        max_new_tokens=512,
+    )
+    model.load()
+
+    # 3. Run inference
+    preprocessor = DataPreprocessor()
+    prompt_builder = PromptBuilder()
+    db_base_path = f"data/raw/{benchmark}/database"
+
+    predictions = []
+    total_time = 0.0
+
+    from tqdm import tqdm
+
+    for example in tqdm(examples, desc=f"{model_cfg['id']} / {benchmark}"):
+        processed = preprocessor.prepare_example(example, db_base_path)
+
+        prompt = prompt_builder.build_prompt(
+            strategy=prompt_strategy,
+            question=processed["normalized_question"],
+            schema=processed["schema"],
+            examples=few_shot_examples,
+        )
+
+        t0 = time.time()
+        predicted_sql = model.generate_sql(prompt)
+        gen_time = time.time() - t0
+        total_time += gen_time
+
+        predictions.append({
+            "question": example["question"],
+            "gold_sql": example["query"],
+            "predicted_sql": predicted_sql,
+            "db_id": example.get("db_id", example.get("table_id", "")),
+            "difficulty": example.get("difficulty", "unknown"),
+            "generation_time_s": round(gen_time, 3),
+        })
+
+    # 4. Compute metrics
+    metrics = compute_metrics(predictions, db_base_path)
+    metrics["avg_generation_time"] = round(total_time / len(predictions), 3)
+    metrics["total_time_s"] = round(total_time, 1)
+
+    # 5. Get model info
+    model_info = model.get_model_info()
+
+    # 6. Assemble result
+    result = {
+        "run_id": run_id,
+        "model_id": model_cfg["id"],
+        "model_name": model_cfg["name"],
+        "model_size_b": model_cfg["size_b"],
+        "model_type": model_cfg["type"],
+        "benchmark": benchmark,
+        "split": split,
+        "prompt_strategy": prompt_strategy,
+        "num_examples": len(predictions),
+        "metrics": metrics,
+        "model_info": model_info,
+        "timestamp": datetime.now().isoformat(),
+        "predictions": predictions,
+    }
+
+    # 7. Save
+    out_dir = Path("results/predictions")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"{run_id}_{datetime.now():%Y%m%d_%H%M%S}.json"
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2, ensure_ascii=False)
+
+    logger.info(
+        f"  EX={metrics['execution_accuracy']:.4f}  "
+        f"EM={metrics['exact_match']:.4f}  "
+        f"VR={metrics['valid_sql_rate']:.4f}  "
+        f"avg_t={metrics['avg_generation_time']:.2f}s"
+    )
+    logger.info(f"  Saved to {out_path}")
+
+    # Free GPU memory
+    del model
+    try:
+        import torch
+        torch.cuda.empty_cache()
+    except Exception:
+        pass
+
+    return result
+
+
+# ------------------------------------------------------------------ #
+#  Experiment Executors
+# ------------------------------------------------------------------ #
+
+def run_e1(plan: dict, model_filter: str | None, benchmark_filter: str | None, limit: int | None):
+    """E1: Main benchmark comparison (all models × all benchmarks × zero-shot)."""
+    models = resolve_models(plan, model_filter)
+    benchmarks = ["spider", "bird", "wikisql"]
+    if benchmark_filter:
+        benchmarks = [b.strip() for b in benchmark_filter.split(",")]
+
+    all_results = []
+    for bench in benchmarks:
+        split = plan["benchmarks"][bench]["eval_split"]
+        for mcfg in models:
+            res = run_single(mcfg, bench, split, "zero_shot", plan, limit=limit)
+            all_results.append(res)
+
+    # Save summary table
+    _save_summary_csv(all_results, "results/tables/e1_main_comparison.csv")
+    return all_results
+
+
+def run_e2(plan: dict, model_filter: str | None, limit: int | None):
+    """E2: Prompting strategy ablation (all models × 3 strategies × Spider)."""
+    models = resolve_models(plan, model_filter)
+    strategies = ["zero_shot", "few_shot", "chain_of_thought"]
+
+    all_results = []
+    for strategy in strategies:
+        few_shot_ex = None
+        if strategy == "few_shot":
+            few_shot_ex = _load_few_shot_examples("spider", n=3)
+
+        for mcfg in models:
+            res = run_single(
+                mcfg, "spider", "dev", strategy, plan,
+                limit=limit, few_shot_examples=few_shot_ex,
+            )
+            all_results.append(res)
+
+    _save_summary_csv(all_results, "results/tables/e2_prompting_ablation.csv")
+    return all_results
+
+
+def _load_few_shot_examples(benchmark: str, n: int = 3) -> list[dict]:
+    """Load n examples from the training set for few-shot prompting."""
+    train_path = Path(f"data/raw/{benchmark}/train.json")
+    if not train_path.exists():
+        logger.warning(f"No training data for few-shot: {train_path}")
+        return []
+
+    with open(train_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    # Pick first n examples (could be randomized with seed)
+    examples = []
+    for item in data[:n]:
+        examples.append({
+            "question": item.get("question", ""),
+            "query": item.get("query", item.get("SQL", "")),
+            "schema": "",  # Will be filled in by preprocessor if needed
+        })
+    return examples
+
+
+def _save_summary_csv(results: list[dict], path: str):
+    """Save a summary CSV from a list of experiment results."""
+    out_path = Path(path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    rows = []
+    for r in results:
+        if "error" in r:
+            continue
+        m = r.get("metrics", {})
+        rows.append({
+            "model_id": r["model_id"],
+            "model_size_b": r["model_size_b"],
+            "model_type": r["model_type"],
+            "benchmark": r["benchmark"],
+            "prompt_strategy": r["prompt_strategy"],
+            "num_examples": r["num_examples"],
+            "execution_accuracy": m.get("execution_accuracy", 0),
+            "exact_match": m.get("exact_match", 0),
+            "valid_sql_rate": m.get("valid_sql_rate", 0),
+            "avg_generation_time": m.get("avg_generation_time", 0),
+        })
+
+    if rows:
+        with open(out_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+            writer.writeheader()
+            writer.writerows(rows)
+        logger.info(f"Summary saved to {out_path}")
+
+
+# ------------------------------------------------------------------ #
+#  CLI
+# ------------------------------------------------------------------ #
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Run thesis experiments")
+    parser.add_argument(
+        "--experiment", type=str, required=True,
+        choices=["E1", "E2", "E1E2", "all"],
+        help="Which experiment to run",
+    )
+    parser.add_argument(
+        "--model", type=str, default=None,
+        help="Filter by model id(s), comma-separated (default: all)",
+    )
+    parser.add_argument(
+        "--benchmark", type=str, default=None,
+        help="Filter by benchmark(s), comma-separated (E1 only)",
+    )
+    parser.add_argument(
+        "--limit", type=int, default=None,
+        help="Limit examples per run (for testing)",
+    )
+    parser.add_argument(
+        "--plan", type=str, default="experiments/experiment_plan.yaml",
+        help="Path to experiment plan YAML",
+    )
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    setup_logger()
+    plan = load_plan(args.plan)
+
+    logger.info(f"Running experiment: {args.experiment}")
+
+    if args.experiment in ("E1", "all", "E1E2"):
+        run_e1(plan, args.model, args.benchmark, args.limit)
+
+    if args.experiment in ("E2", "all", "E1E2"):
+        run_e2(plan, args.model, args.limit)
+
+    logger.info("Experiment(s) complete!")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,364 @@
+# ============================================================
+#  EXPERIMENT PLAN
+#  Exploring Ability of SLMs in Database Study
+# ============================================================
+#
+#  Total Experiment Matrix:
+#    E1: 8 models × 3 benchmarks × zero-shot        = 24 runs
+#    E2: 8 models × 3 strategies  (Spider dev)       = 24 runs
+#    E3: Analysis on E1 Spider results (no new runs)
+#    E4: Analysis on E1 results       (no new runs)
+#    E5: Analysis on E1 results       (no new runs)
+#    E6: Qualitative on E1+E2 results (no new runs)
+#  ─────────────────────────────────────────────────
+#    Total inference runs needed:                      48 runs
+# ============================================================
+
+# ------------------------------------------------------------ 
+#  MODELS
+# ------------------------------------------------------------ 
+models:
+
+  # --- Base (pretrained-only) models ---
+  base_models:
+    - id: "gpt-neo-1.3b"
+      name: "EleutherAI/gpt-neo-1.3B"
+      family: "gpt-neo"
+      size_b: 1.3
+      type: "base"
+      quantization: null
+
+    - id: "phi-1.5"
+      name: "microsoft/phi-1_5"
+      family: "phi"
+      size_b: 1.5
+      type: "base"
+      quantization: null
+
+    - id: "pythia-2.8b"
+      name: "EleutherAI/pythia-2.8b"
+      family: "pythia"
+      size_b: 2.8
+      type: "base"
+      quantization: null
+
+    - id: "open-llama-3b"
+      name: "openlm-research/open_llama_3b"
+      family: "open-llama"
+      size_b: 3.0
+      type: "base"
+      quantization: null
+
+  # --- Instruction-tuned models ---
+  instruct_models:
+    - id: "tinyllama-1.1b"
+      name: "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
+      family: "tinyllama"
+      size_b: 1.1
+      type: "instruct"
+      quantization: null
+
+    - id: "gemma-2b"
+      name: "google/gemma-2b-it"
+      family: "gemma"
+      size_b: 2.0
+      type: "instruct"
+      quantization: null
+
+    - id: "phi-3-3.8b"
+      name: "microsoft/phi-3-mini-4k-instruct"
+      family: "phi"
+      size_b: 3.8
+      type: "instruct"
+      quantization: null
+
+    - id: "zephyr-7b"
+      name: "HuggingFaceH4/zephyr-7b-beta"
+      family: "zephyr"
+      size_b: 7.0
+      type: "instruct"
+      quantization: "4bit"
+
+# ------------------------------------------------------------ 
+#  BENCHMARKS
+# ------------------------------------------------------------ 
+benchmarks:
+  spider:
+    path: "data/raw/spider"
+    eval_split: "dev"
+    num_examples: 1034
+    has_databases: true
+    difficulty_levels: ["easy", "medium", "hard", "extra"]
+    description: "Cross-database complex Text-to-SQL"
+
+  bird:
+    path: "data/raw/bird"
+    eval_split: "dev"
+    num_examples: 200
+    has_databases: false   # schemas embedded in data
+    difficulty_levels: []
+    description: "Large-scale database-grounded Text-to-SQL"
+
+  wikisql:
+    path: "data/raw/wikisql"
+    eval_split: "test"
+    num_examples: 15878
+    has_databases: false
+    difficulty_levels: []
+    description: "Single-table Text-to-SQL"
+
+# ------------------------------------------------------------ 
+#  METRICS
+# ------------------------------------------------------------ 
+metrics:
+  primary:
+    - execution_accuracy    # (EX) same result set as gold SQL
+    - exact_match           # (EM) normalized SQL string match
+  secondary:
+    - valid_sql_rate        # (VR) % syntactically valid SQL
+    - avg_generation_time   # seconds per example
+    - gpu_memory_peak_mb    # peak VRAM usage
+
+# ------------------------------------------------------------ 
+#  EXPERIMENTS
+# ------------------------------------------------------------ 
+
+experiments:
+
+  # ==========================================================
+  #  E1 — Main Benchmark Comparison
+  #  RQ1: How do SLMs perform on Text-to-SQL benchmarks?
+  # ==========================================================
+  E1_benchmark_comparison:
+    description: >
+      Evaluate all 8 SLMs on all 3 benchmarks using zero-shot prompting.
+      This is the primary result table of the thesis.
+    research_question: "RQ1"
+    prompt_strategy: "zero_shot"
+    runs:
+      # 8 models × 3 benchmarks = 24 runs
+      - model: "all"            # all 8 models
+        benchmark: "spider"
+        split: "dev"
+      - model: "all"
+        benchmark: "bird"
+        split: "dev"
+      - model: "all"
+        benchmark: "wikisql"
+        split: "test"
+    metrics: ["execution_accuracy", "exact_match", "valid_sql_rate"]
+    output:
+      table: "results/tables/e1_main_comparison.csv"
+      figure: "results/figures/e1_heatmap.png"
+    expected_deliverable: >
+      Table: 8 rows (models) × 9 columns (3 metrics × 3 benchmarks).
+      Heatmap visualization.
+
+  # ==========================================================
+  #  E2 — Prompting Strategy Ablation
+  #  RQ2: Which prompting strategy works best for SLMs?
+  # ==========================================================
+  E2_prompting_ablation:
+    description: >
+      Compare zero-shot, few-shot (3 examples), and chain-of-thought
+      prompting across all 8 models on Spider dev set.
+    research_question: "RQ2"
+    benchmark: "spider"
+    split: "dev"
+    runs:
+      - model: "all"
+        prompt_strategy: "zero_shot"
+      - model: "all"
+        prompt_strategy: "few_shot"
+        few_shot_examples: 3
+        few_shot_selection: "random"   # or "similar", "diverse"
+      - model: "all"
+        prompt_strategy: "chain_of_thought"
+    metrics: ["execution_accuracy", "exact_match", "valid_sql_rate"]
+    output:
+      table: "results/tables/e2_prompting_ablation.csv"
+      figure: "results/figures/e2_grouped_bar.png"
+    expected_deliverable: >
+      Table: 8 rows (models) × 9 columns (3 metrics × 3 strategies).
+      Grouped bar chart per model.
+
+  # ==========================================================
+  #  E3 — SQL Complexity Analysis
+  #  RQ3: How do SLMs handle complex SQL features?
+  # ==========================================================
+  E3_complexity_analysis:
+    description: >
+      Break down E1 Spider results by query difficulty level
+      (easy, medium, hard, extra hard) and by SQL features used
+      (JOINs, subqueries, aggregations, GROUP BY, HAVING, nested).
+    research_question: "RQ3"
+    data_source: "E1_benchmark_comparison (Spider results)"
+    no_new_inference: true
+    analysis:
+      by_difficulty:
+        levels: ["easy", "medium", "hard", "extra"]
+        metrics: ["execution_accuracy", "exact_match"]
+      by_sql_feature:
+        features:
+          - "single_table"       # no JOINs
+          - "join"               # contains JOIN
+          - "subquery"           # contains nested SELECT
+          - "aggregation"        # COUNT, SUM, AVG, MIN, MAX
+          - "group_by"           # GROUP BY clause
+          - "having"             # HAVING clause
+          - "order_by_limit"     # ORDER BY + LIMIT
+          - "set_operations"     # UNION, INTERSECT, EXCEPT
+        metrics: ["execution_accuracy"]
+    output:
+      table: "results/tables/e3_difficulty_breakdown.csv"
+      table2: "results/tables/e3_feature_breakdown.csv"
+      figure: "results/figures/e3_difficulty_lines.png"
+      figure2: "results/figures/e3_feature_radar.png"
+    expected_deliverable: >
+      Difficulty table: 8 models × 4 difficulty levels.
+      Feature table: 8 models × 8 SQL features.
+      Line chart + radar chart.
+
+  # ==========================================================
+  #  E4 — Model Size vs. Accuracy (Scaling Analysis)
+  #  RQ4: What is the size–accuracy trade-off?
+  # ==========================================================
+  E4_scaling_analysis:
+    description: >
+      Plot execution accuracy as a function of model parameter count
+      to examine scaling behavior of SLMs on Text-to-SQL.
+    research_question: "RQ4"
+    data_source: "E1_benchmark_comparison (all results)"
+    no_new_inference: true
+    analysis:
+      x_axis: "model_size_billions"   # 1.1, 1.3, 1.5, 2.0, 2.8, 3.0, 3.8, 7.0
+      y_axis: "execution_accuracy"
+      group_by: "benchmark"           # one line per benchmark
+      fit: "logarithmic"              # optional trend line
+      secondary_axes:
+        - "avg_generation_time"       # efficiency vs. accuracy
+        - "gpu_memory_peak_mb"
+    output:
+      figure: "results/figures/e4_scaling_curve.png"
+      figure2: "results/figures/e4_pareto_efficiency.png"
+    expected_deliverable: >
+      Scaling curve (param count vs. EX accuracy) with 3 benchmark lines.
+      Pareto frontier of accuracy vs. latency/memory.
+
+  # ==========================================================
+  #  E5 — Base vs. Instruction-Tuned Comparison
+  #  RQ1+RQ2: Does instruction tuning help for Text-to-SQL?
+  # ==========================================================
+  E5_base_vs_instruct:
+    description: >
+      Compare base pretrained models against instruction-tuned models
+      to assess the impact of instruction tuning on SQL generation.
+    research_question: "RQ1, RQ2"
+    data_source: "E1 + E2 results"
+    no_new_inference: true
+    comparison_groups:
+      base:
+        - "gpt-neo-1.3b"
+        - "phi-1.5"
+        - "pythia-2.8b"
+        - "open-llama-3b"
+      instruct:
+        - "tinyllama-1.1b"
+        - "gemma-2b"
+        - "phi-3-3.8b"
+        - "zephyr-7b"
+    analysis:
+      - "mean accuracy per group (base vs. instruct)"
+      - "stratified by model size bucket (<2B, 2-4B, >4B)"
+      - "interaction: instruction tuning × prompting strategy"
+    output:
+      table: "results/tables/e5_base_vs_instruct.csv"
+      figure: "results/figures/e5_box_comparison.png"
+    expected_deliverable: >
+      Table comparing mean/median EX and EM for both groups.
+      Box plot + statistical significance test (Mann-Whitney U).
+
+  # ==========================================================
+  #  E6 — Error Analysis
+  #  Qualitative investigation of failure modes
+  # ==========================================================
+  E6_error_analysis:
+    description: >
+      Manually categorize and analyze errors from E1 and E2.
+      Sample ~100 incorrect predictions and classify failure types.
+    research_question: "All RQs"
+    data_source: "E1 + E2 predictions"
+    no_new_inference: true
+    error_categories:
+      - "syntax_error"           # invalid SQL syntax
+      - "wrong_table"            # selected wrong table(s)
+      - "wrong_column"           # correct table, wrong column
+      - "wrong_join"             # incorrect JOIN condition
+      - "missing_condition"      # missing WHERE / HAVING clause
+      - "wrong_aggregation"      # wrong COUNT/SUM/AVG etc.
+      - "extra_content"          # hallucinated non-SQL text
+      - "incomplete_query"       # truncated or partial SQL
+      - "correct_different_form" # semantically correct but different syntax
+    sample_size: 100
+    analysis:
+      - "frequency distribution of error types per model"
+      - "error type distribution by model size"
+      - "qualitative examples (best/worst cases)"
+    output:
+      table: "results/tables/e6_error_distribution.csv"
+      figure: "results/figures/e6_error_stacked_bar.png"
+    expected_deliverable: >
+      Error distribution table + stacked bar chart.
+      10-15 annotated examples in thesis appendix.
+
+# ------------------------------------------------------------ 
+#  EXECUTION ORDER & DEPENDENCIES
+# ------------------------------------------------------------ 
+execution_plan:
+  phase_1_inference:
+    description: "Run all model inference (requires GPU)"
+    steps:
+      - experiment: "E1_benchmark_comparison"
+        estimated_runs: 24
+        estimated_time: "~24-48 hours (depends on GPU)"
+        priority: "highest"
+      - experiment: "E2_prompting_ablation"
+        estimated_runs: 24
+        estimated_time: "~16-24 hours"
+        priority: "high"
+        note: "E2 zero_shot Spider runs overlap with E1 — reuse results"
+
+  phase_2_analysis:
+    description: "Post-hoc analysis on inference results (CPU only)"
+    depends_on: "phase_1_inference"
+    steps:
+      - experiment: "E3_complexity_analysis"
+        priority: "high"
+      - experiment: "E4_scaling_analysis"
+        priority: "high"
+      - experiment: "E5_base_vs_instruct"
+        priority: "medium"
+      - experiment: "E6_error_analysis"
+        priority: "medium"
+        note: "Requires manual annotation of ~100 samples"
+
+# ------------------------------------------------------------ 
+#  THESIS CHAPTER MAPPING
+# ------------------------------------------------------------ 
+thesis_mapping:
+  chapter_4_results:
+    - section: "4.1 Main Results"
+      experiment: "E1_benchmark_comparison"
+    - section: "4.2 Effect of Prompting Strategy"
+      experiment: "E2_prompting_ablation"
+    - section: "4.3 Performance by SQL Complexity"
+      experiment: "E3_complexity_analysis"
+    - section: "4.4 Scaling Behavior"
+      experiment: "E4_scaling_analysis"
+  chapter_5_discussion:
+    - section: "5.1 Base vs. Instruction-Tuned Models"
+      experiment: "E5_base_vs_instruct"
+    - section: "5.2 Error Analysis and Failure Modes"
+      experiment: "E6_error_analysis"
+    - section: "5.3 Practical Implications"
+      experiments: ["E4_scaling_analysis", "E1_benchmark_comparison"]

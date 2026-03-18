@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+venv/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data (large files — download separately)
+data/raw/spider/
+data/raw/bird/
+data/raw/wikisql/
+
+# Model cache
+*.bin
+*.safetensors
+*.gguf
+
+# Results (optional — uncomment to track)
+# results/predictions/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+
+# Logs
+experiments/logs/
+
+# Weights & Biases
+wandb/
