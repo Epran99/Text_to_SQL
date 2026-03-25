@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Exploring Ability of SLMs in Database Study
 
 > Master's Thesis Project
@@ -116,3 +117,6 @@ python scripts/run_evaluation.py --predictions results/predictions/phi-3_spider_
 ## License
 
 This project is for academic research purposes (Master's Thesis).
+=======
+# Text_to_SQL
+>>>>>>> ee5a99002a6c1b80578385a1039f0a18d5fa79c6
