@@ -1,6 +1,6 @@
 # ============================================================
 #  EXPERIMENT PLAN
-#  Exploring Ability of SLMs in Database Study
+#  Comparative Study of SLMs and LLMs for Text-to-SQL
 # ============================================================
 #
 #  Total Experiment Matrix:
@@ -13,6 +13,14 @@
 #  ─────────────────────────────────────────────────
 #    Total inference runs needed:                      48 runs
 # ============================================================
+
+research_questions:
+  RQ1: "How do compact SLMs perform on Text-to-SQL benchmarks?"
+  RQ2: "Which prompting strategy works best for smaller models?"
+  RQ3: "How do models handle complex SQL features (JOINs, subqueries, aggregation)?"
+  RQ4: "What is the model size versus accuracy trade-off?"
+  RQ5: "How large is the performance gap between SLMs and LLMs under identical evaluation settings?"
+  RQ6: "What is the computational cost difference between SLMs and LLMs for Text-to-SQL?"
 
 # ------------------------------------------------------------ 
 #  MODELS
@@ -42,13 +50,6 @@ models:
       type: "base"
       quantization: null
 
-    - id: "open-llama-3b"
-      name: "openlm-research/open_llama_3b"
-      family: "open-llama"
-      size_b: 3.0
-      type: "base"
-      quantization: null
-
   # --- Instruction-tuned models ---
   instruct_models:
     - id: "tinyllama-1.1b"
@@ -72,11 +73,18 @@ models:
       type: "instruct"
       quantization: null
 
-    - id: "zephyr-7b"
-      name: "HuggingFaceH4/zephyr-7b-beta"
-      family: "zephyr"
+    - id: "llama-3.1-8b"
+      name: "meta-llama/Llama-3.1-8B-Instruct"
+      family: "llama-3.1"
+      size_b: 8.0
+      type: "llm"
+      quantization: "4bit"
+
+    - id: "mistral-7b"
+      name: "mistralai/Mistral-7B-Instruct-v0.3"
+      family: "mistral"
       size_b: 7.0
-      type: "instruct"
+      type: "llm"
       quantization: "4bit"
 
 # ------------------------------------------------------------ 
@@ -127,13 +135,13 @@ experiments:
 
   # ==========================================================
   #  E1 — Main Benchmark Comparison
-  #  RQ1: How do SLMs perform on Text-to-SQL benchmarks?
+  #  RQ1 + RQ5: SLM capability and SLM vs LLM gap
   # ==========================================================
   E1_benchmark_comparison:
     description: >
-      Evaluate all 8 SLMs on all 3 benchmarks using zero-shot prompting.
+      Evaluate 6 SLMs and 2 LLMs on all 3 benchmarks using zero-shot prompting.
       This is the primary result table of the thesis.
-    research_question: "RQ1"
+    research_question: "RQ1, RQ5"
     prompt_strategy: "zero_shot"
     runs:
       # 8 models × 3 benchmarks = 24 runs
@@ -152,16 +160,16 @@ experiments:
       figure: "results/figures/e1_heatmap.png"
     expected_deliverable: >
       Table: 8 rows (models) × 9 columns (3 metrics × 3 benchmarks).
-      Heatmap visualization.
+      Heatmap visualization plus SLM vs LLM aggregate comparison.
 
   # ==========================================================
   #  E2 — Prompting Strategy Ablation
-  #  RQ2: Which prompting strategy works best for SLMs?
+  #  RQ2: Which prompting strategy works best for compact models?
   # ==========================================================
   E2_prompting_ablation:
     description: >
       Compare zero-shot, few-shot (3 examples), and chain-of-thought
-      prompting across all 8 models on Spider dev set.
+      prompting across all 8 selected models on Spider dev set.
     research_question: "RQ2"
     benchmark: "spider"
     split: "dev"
@@ -261,12 +269,13 @@ experiments:
         - "gpt-neo-1.3b"
         - "phi-1.5"
         - "pythia-2.8b"
-        - "open-llama-3b"
       instruct:
         - "tinyllama-1.1b"
         - "gemma-2b"
         - "phi-3-3.8b"
-        - "zephyr-7b"
+      llm:
+        - "llama-3.1-8b"
+        - "mistral-7b"
     analysis:
       - "mean accuracy per group (base vs. instruct)"
       - "stratified by model size bucket (<2B, 2-4B, >4B)"
@@ -311,6 +320,46 @@ experiments:
       Error distribution table + stacked bar chart.
       10-15 annotated examples in thesis appendix.
 
+  # ==========================================================
+  #  E7 — Computational Cost Analysis
+  #  RQ6: SLM vs LLM resource efficiency
+  # ==========================================================
+  E7_computational_cost:
+    description: >
+      Compare SLMs and LLMs on computational cost dimensions:
+      inference latency, GPU memory usage, and throughput.
+    research_question: "RQ6"
+    data_source: "E1 + E2 predictions (timing metadata)"
+    no_new_inference: true
+    metrics:
+      - "avg_generation_time"          # seconds per example
+      - "total_inference_time"         # wall-clock for full eval set
+      - "gpu_memory_peak_mb"           # peak VRAM during inference
+      - "throughput_examples_per_min"  # examples processed per minute
+    analysis:
+      - "mean latency per model (SLM group vs LLM group)"
+      - "VRAM footprint comparison (native vs 4-bit quantized)"
+      - "cost-normalised accuracy: EX per GPU-hour"
+      - "Pareto frontier of accuracy vs latency"
+    comparison_groups:
+      slm:
+        - "tinyllama-1.1b"
+        - "gpt-neo-1.3b"
+        - "phi-1.5"
+        - "gemma-2b"
+        - "pythia-2.8b"
+        - "phi-3-3.8b"
+      llm:
+        - "mistral-7b"
+        - "llama-3.1-8b"
+    output:
+      table: "results/tables/e7_computational_cost.csv"
+      figure: "results/figures/e7_latency_comparison.png"
+      figure2: "results/figures/e7_cost_accuracy_pareto.png"
+    expected_deliverable: >
+      Table: 8 models with latency, VRAM, throughput columns.
+      Bar chart (SLM vs LLM latency) + Pareto frontier (accuracy vs cost).
+
 # ------------------------------------------------------------ 
 #  EXECUTION ORDER & DEPENDENCIES
 # ------------------------------------------------------------ 
@@ -341,6 +390,9 @@ execution_plan:
       - experiment: "E6_error_analysis"
         priority: "medium"
         note: "Requires manual annotation of ~100 samples"
+      - experiment: "E7_computational_cost"
+        priority: "medium"
+        note: "Uses timing metadata from E1+E2 prediction files"
 
 # ------------------------------------------------------------ 
 #  THESIS CHAPTER MAPPING
@@ -360,5 +412,7 @@ thesis_mapping:
       experiment: "E5_base_vs_instruct"
     - section: "5.2 Error Analysis and Failure Modes"
       experiment: "E6_error_analysis"
+    - section: "5.3 Computational Cost: SLMs vs LLMs"
+      experiment: "E7_computational_cost"
     - section: "5.3 Practical Implications"
       experiments: ["E4_scaling_analysis", "E1_benchmark_comparison"]

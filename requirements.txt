@@ -11,7 +11,7 @@ peft>=0.7.0
 
 # Database
 sqlparse>=0.4.4
-sqlite3-api>=2.0.0
+# sqlite3 is part of the Python standard library — no install needed
 
 # Evaluation
 nltk>=3.8.0

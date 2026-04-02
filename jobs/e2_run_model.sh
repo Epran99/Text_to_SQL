@@ -7,7 +7,7 @@
 #    sbatch jobs/e2_run_model.sh <model_id>
 #
 #  Example:
-#    sbatch jobs/e2_run_model.sh phi-3-3.8b
+#    sbatch jobs/e2_run_model.sh llama-3.1-8b
 # ============================================================
 
 #SBATCH --job-name=e2_%1

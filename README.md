@@ -1,18 +1,19 @@
-<<<<<<< HEAD
-# Exploring Ability of SLMs in Database Study
+# Comparative Study of SLMs and LLMs for Text-to-SQL
 
 > Master's Thesis Project
 
 ## Overview
 
-This project investigates the capabilities of **Small Language Models (SLMs)** on database-related tasks, with a primary focus on **Text-to-SQL generation**. We evaluate how well compact, efficient models (e.g., Phi, Gemma, Qwen, Mistral) perform compared to larger counterparts on standard benchmarks.
+This project investigates the capabilities of **Small Language Models (SLMs)** and selected **Large Language Models (LLMs)** on database-related tasks, with a primary focus on **Text-to-SQL generation**. We evaluate compact models against stronger larger-model baselines under identical benchmark settings.
 
 ## Research Questions
 
-1. How do SLMs perform on Text-to-SQL benchmarks (Spider, BIRD, WikiSQL) compared to LLMs?
-2. What prompting strategies (zero-shot, few-shot, chain-of-thought) are most effective for SLMs?
-3. How do SLMs handle complex SQL features (JOINs, subqueries, aggregations, nested queries)?
+1. How do compact SLMs perform on Text-to-SQL benchmarks (Spider, BIRD, WikiSQL)?
+2. What prompting strategies (zero-shot, few-shot, chain-of-thought) are most effective for compact models?
+3. How do models handle complex SQL features (JOINs, subqueries, aggregations, nested queries)?
 4. What is the trade-off between model size and SQL generation accuracy?
+5. What is the performance gap between SLMs and LLMs when evaluated with the same protocol?
+6. What is the computational cost difference between SLMs and LLMs for Text-to-SQL?
 
 ## Project Structure
 
@@ -55,14 +56,14 @@ text_sql/
 
 | Model | Size | Source |
 |-------|------|--------|
-| GPT-Neo (EleutherAI) | 1.3B | `EleutherAI/gpt-neo-1.3B` |
-| Pythia (EleutherAI) | 2.8B | `EleutherAI/pythia-2.8b` |
-| TinyLlama | 1.1B | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
-| Zephyr (HuggingFace) | 7B | `HuggingFaceH4/zephyr-7b-beta` |
-| Gemma (Google) | 2B | `google/gemma-2b-it` |
-| Phi-1.5 (Microsoft) | 1.5B | `microsoft/phi-1_5` |
-| Open-LLaMA | 3B | `openlm-research/open_llama_3b` |
-| Phi-3 (Microsoft) | 3.8B | `microsoft/phi-3-mini-4k-instruct` |
+| TinyLlama (SLM) | 1.1B | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
+| GPT-Neo (SLM) | 1.3B | `EleutherAI/gpt-neo-1.3B` |
+| Phi-1.5 (SLM) | 1.5B | `microsoft/phi-1_5` |
+| Gemma-2B (SLM) | 2B | `google/gemma-2b-it` |
+| Pythia (SLM) | 2.8B | `EleutherAI/pythia-2.8b` |
+| Phi-3 Mini (SLM) | 3.8B | `microsoft/phi-3-mini-4k-instruct` |
+| Mistral-7B Instruct (LLM) | 7B | `mistralai/Mistral-7B-Instruct-v0.3` |
+| Llama-3.1-8B Instruct (LLM) | 8B | `meta-llama/Llama-3.1-8B-Instruct` |
 
 ## Setup
 
@@ -83,7 +84,7 @@ See [`experiments/experiment_plan.yaml`](experiments/experiment_plan.yaml) for f
 | Exp. | Name | Goal | Runs |
 |------|------|------|------|
 | **E1** | Main Benchmark Comparison | RQ1 — Overall SLM ability on Text-to-SQL | 8 models × 3 benchmarks × zero-shot = **24** |
-| **E2** | Prompting Strategy Ablation | RQ2 — Best prompting approach for SLMs | 8 models × 3 strategies × Spider = **24** |
+| **E2** | Prompting Strategy Ablation | RQ2 — Best prompting approach for compact models | 8 models × 3 strategies × Spider = **24** |
 | **E3** | SQL Complexity Analysis | RQ3 — Performance by difficulty & SQL features | Analysis on E1 results |
 | **E4** | Scaling Analysis | RQ4 — Model size vs. accuracy trade-off | Analysis on E1 results |
 | **E5** | Base vs. Instruction-Tuned | Impact of instruction tuning | Analysis on E1+E2 results |
@@ -117,6 +118,3 @@ python scripts/run_evaluation.py --predictions results/predictions/phi-3_spider_
 ## License
 
 This project is for academic research purposes (Master's Thesis).
-=======
-# Text_to_SQL
->>>>>>> ee5a99002a6c1b80578385a1039f0a18d5fa79c6

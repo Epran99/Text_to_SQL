@@ -1,0 +1,71 @@
+{
+  "run_id": "tinyllama-1.1b_spider_zero_shot",
+  "model_id": "tinyllama-1.1b",
+  "model_name": "TinyLlama/TinyLlama-1.1B-Chat-v1.0",
+  "model_size_b": 1.1,
+  "model_type": "instruct",
+  "benchmark": "spider",
+  "split": "dev",
+  "prompt_strategy": "zero_shot",
+  "num_examples": 5,
+  "metrics": {
+    "execution_accuracy": 0.2,
+    "exact_match": 0.2,
+    "valid_sql_rate": 1.0,
+    "total_examples": 5,
+    "avg_generation_time": 4.733,
+    "total_time_s": 23.7
+  },
+  "model_info": {
+    "model_name": "TinyLlama/TinyLlama-1.1B-Chat-v1.0",
+    "config": {},
+    "quantization": null,
+    "device": "auto",
+    "dtype": "float16",
+    "max_new_tokens": 512,
+    "param_count": 1100048384
+  },
+  "timestamp": "2026-04-02T08:53:32.318030",
+  "predictions": [
+    {
+      "question": "How many singers do we have?",
+      "gold_sql": "SELECT count(*) FROM singer",
+      "predicted_sql": "SELECT COUNT(*) FROM singer;",
+      "db_id": "concert_singer",
+      "difficulty": "unknown",
+      "generation_time_s": 5.209
+    },
+    {
+      "question": "What is the total number of singers?",
+      "gold_sql": "SELECT count(*) FROM singer",
+      "predicted_sql": "SELECT COUNT(*) FROM singer_in_concert;",
+      "db_id": "concert_singer",
+      "difficulty": "unknown",
+      "generation_time_s": 2.454
+    },
+    {
+      "question": "Show name, country, age for all singers ordered by age from the oldest to the youngest.",
+      "gold_sql": "SELECT name ,  country ,  age FROM singer ORDER BY age DESC",
+      "predicted_sql": "SELECT singer.Name, singer.Country, singer.Age, singer.Is_male\nFROM singer\nJOIN concert ON concert.Singer_ID = singer.Singer_ID\nORDER BY singer.Age DESC;",
+      "db_id": "concert_singer",
+      "difficulty": "unknown",
+      "generation_time_s": 3.404
+    },
+    {
+      "question": "What are the names, countries, and ages for every singer in descending order of age?",
+      "gold_sql": "SELECT name ,  country ,  age FROM singer ORDER BY age DESC",
+      "predicted_sql": "SELECT singer.Name, singer.Country, singer.Song_Name, singer.Song_release_year, singer.Age, singer.Is_male\nFROM singer\nJOIN concert ON concert.Singer_ID = singer.Singer_ID\nORDER BY Age DESC;",
+      "db_id": "concert_singer",
+      "difficulty": "unknown",
+      "generation_time_s": 9.152
+    },
+    {
+      "question": "What is the average, minimum, and maximum age of all singers from France?",
+      "gold_sql": "SELECT avg(age) ,  min(age) ,  max(age) FROM singer WHERE country  =  'France'",
+      "predicted_sql": "SELECT singer.Name, singer.Country, singer.Song_Name, singer.Song_release_year, singer.Age, singer.Is_male\nFROM singer\nJOIN concert ON concert.Singer_ID = singer.Singer_ID\nWHERE singer.Country = 'France';",
+      "db_id": "concert_singer",
+      "difficulty": "unknown",
+      "generation_time_s": 3.445
+    }
+  ]
+}

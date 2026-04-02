@@ -26,7 +26,7 @@ from src.utils.logger import setup_logger
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Run Text-to-SQL inference with SLMs")
+    parser = argparse.ArgumentParser(description="Run Text-to-SQL inference with selected models")
     parser.add_argument(
         "--model", type=str, required=True,
         help="HuggingFace model name (e.g., microsoft/phi-3-mini-4k-instruct)",

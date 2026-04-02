@@ -30,7 +30,7 @@ if [ -d "$PRED_DIR" ]; then
     echo "  E1 (zero_shot):"
     for BENCH in spider bird wikisql; do
         COUNT=$(find "$PRED_DIR" -name "*_${BENCH}_zero_shot_*.json" | wc -l)
-        echo "    $BENCH: $COUNT / 8 models"
+        echo "    $BENCH: $COUNT models"
     done
     echo ""
 
@@ -38,13 +38,13 @@ if [ -d "$PRED_DIR" ]; then
     echo "  E2 (Spider prompting ablation):"
     for STRAT in zero_shot few_shot chain_of_thought; do
         COUNT=$(find "$PRED_DIR" -name "*_spider_${STRAT}_*.json" | wc -l)
-        echo "    $STRAT: $COUNT / 8 models"
+        echo "    $STRAT: $COUNT models"
     done
     echo ""
 
     # Analysis tables
     echo "  Analysis tables:"
-    for TABLE in e1_main_comparison e2_prompting_ablation e3_difficulty_breakdown e4_scaling_data e5_base_vs_instruct e6_error_distribution; do
+    for TABLE in e1_main_comparison e2_prompting_ablation e3_difficulty_breakdown e4_scaling_data e5_base_vs_instruct e6_error_distribution e7_computational_cost; do
         if [ -f "$PROJECT_DIR/results/tables/${TABLE}.csv" ]; then
             echo "    ✓ ${TABLE}.csv"
         else

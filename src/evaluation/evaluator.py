@@ -2,6 +2,8 @@
 Evaluation pipeline — ties together data loading, model inference, and metric computation.
 """
 
+from __future__ import annotations
+
 import json
 from datetime import datetime
 from pathlib import Path

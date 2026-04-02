@@ -2,6 +2,8 @@
 SLM Wrapper — loads and runs Small Language Models via HuggingFace Transformers.
 """
 
+from __future__ import annotations
+
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from loguru import logger

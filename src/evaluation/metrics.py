@@ -83,6 +83,7 @@ def execution_accuracy(
 def compute_metrics(
     predictions: list[dict[str, Any]],
     db_base_path: str,
+    skip_execution_accuracy: bool = False,
 ) -> dict[str, float]:
     """Compute all metrics over a set of predictions.
 
@@ -90,13 +91,18 @@ def compute_metrics(
         predictions: List of dicts with keys:
             'predicted_sql', 'gold_sql', 'db_id'.
         db_base_path: Base directory containing database files.
+        skip_execution_accuracy: If True, skip EX and return None for that
+            metric. Use this for benchmarks without SQLite databases (e.g.
+            WikiSQL whose tables are not stored as per-table SQLite files).
 
     Returns:
-        Dictionary of metric name -> score (0-1).
+        Dictionary of metric name -> score (0-1), or None for EX when
+        skip_execution_accuracy=True.
     """
     total = len(predictions)
     if total == 0:
-        return {"execution_accuracy": 0.0, "exact_match": 0.0, "valid_sql_rate": 0.0}
+        return {"execution_accuracy": None if skip_execution_accuracy else 0.0,
+                "exact_match": 0.0, "valid_sql_rate": 0.0}
 
     em_count = 0
     ex_count = 0
@@ -116,12 +122,13 @@ def compute_metrics(
             em_count += 1
 
         # Execution Accuracy
-        db_path = str(Path(db_base_path) / db_id / f"{db_id}.sqlite")
-        if execution_accuracy(predicted, gold, db_path):
-            ex_count += 1
+        if not skip_execution_accuracy:
+            db_path = str(Path(db_base_path) / db_id / f"{db_id}.sqlite")
+            if execution_accuracy(predicted, gold, db_path):
+                ex_count += 1
 
     return {
-        "execution_accuracy": ex_count / total,
+        "execution_accuracy": None if skip_execution_accuracy else ex_count / total,
         "exact_match": em_count / total,
         "valid_sql_rate": valid_count / total,
         "total_examples": total,

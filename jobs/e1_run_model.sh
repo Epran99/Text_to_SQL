@@ -8,7 +8,7 @@
 #
 #  Example:
 #    sbatch jobs/e1_run_model.sh tinyllama-1.1b
-#    sbatch jobs/e1_run_model.sh zephyr-7b
+#    sbatch jobs/e1_run_model.sh llama-3.1-8b
 # ============================================================
 
 #SBATCH --job-name=e1_%1         # %1 = first positional arg (model_id)

@@ -1,17 +1,18 @@
 #!/bin/bash
 # ============================================================
-#  submit_all.sh — Submit ALL experiment jobs to SLURM
+#  submit_all.sh — Submit experiment jobs to SLURM
 #
-#  This submits E1 (8 models × 3 benchmarks) and E2 (8 models)
-#  as separate jobs so they can run in parallel across GPUs.
-#  E3-E6 analysis is submitted as a dependency (runs after all
-#  inference jobs complete).
+#  Submits E1 (models × 3 benchmarks) and E2 (models × 3
+#  strategies on Spider) as separate jobs for parallel execution.
+#  E3–E7 analysis is submitted as a dependency.
 #
 #  Usage:
-#    bash jobs/submit_all.sh           # submit everything
-#    bash jobs/submit_all.sh --e1      # E1 only
-#    bash jobs/submit_all.sh --e2      # E2 only
-#    bash jobs/submit_all.sh --dry-run # preview commands
+#    bash jobs/submit_all.sh               # SLMs only (default)
+#    bash jobs/submit_all.sh --all-models  # SLMs + LLMs
+#    bash jobs/submit_all.sh --llm-only    # LLMs only
+#    bash jobs/submit_all.sh --e1          # E1 only
+#    bash jobs/submit_all.sh --e2          # E2 only
+#    bash jobs/submit_all.sh --dry-run     # preview commands
 # ============================================================
 
 set -e
@@ -19,16 +20,19 @@ set -e
 PROJECT_DIR="$HOME/text_sql"
 cd "$PROJECT_DIR"
 
-# ---- Configuration ----
-MODELS=(
+# ---- Model sets ----
+SLM_MODELS=(
+    "tinyllama-1.1b"
     "gpt-neo-1.3b"
     "phi-1.5"
-    "pythia-2.8b"
-    "open-llama-3b"
-    "tinyllama-1.1b"
     "gemma-2b"
+    "pythia-2.8b"
     "phi-3-3.8b"
-    "zephyr-7b"
+)
+
+LLM_MODELS=(
+    "mistral-7b"
+    "llama-3.1-8b"
 )
 
 BENCHMARKS=("spider" "bird" "wikisql")
@@ -37,22 +41,35 @@ BENCHMARKS=("spider" "bird" "wikisql")
 RUN_E1=true
 RUN_E2=true
 DRY_RUN=false
+MODEL_SET="slm"   # default: SLMs only
 
 for arg in "$@"; do
     case $arg in
-        --e1)       RUN_E1=true; RUN_E2=false ;;
-        --e2)       RUN_E1=false; RUN_E2=true ;;
-        --dry-run)  DRY_RUN=true ;;
+        --e1)           RUN_E1=true; RUN_E2=false ;;
+        --e2)           RUN_E1=false; RUN_E2=true ;;
+        --all-models)   MODEL_SET="all" ;;
+        --llm-only)     MODEL_SET="llm" ;;
+        --slm-only)     MODEL_SET="slm" ;;
+        --dry-run)      DRY_RUN=true ;;
     esac
 done
+
+# Build model list based on selection
+MODELS=()
+case $MODEL_SET in
+    slm) MODELS=("${SLM_MODELS[@]}") ;;
+    llm) MODELS=("${LLM_MODELS[@]}") ;;
+    all) MODELS=("${SLM_MODELS[@]}" "${LLM_MODELS[@]}") ;;
+esac
 
 # ---- Ensure directories exist ----
 mkdir -p experiments/logs results/predictions results/tables results/figures
 
 echo "============================================================"
-echo "  Text-to-SQL SLM Study — Job Submission"
-echo "  Models:     ${#MODELS[@]}"
-echo "  Benchmarks: ${#BENCHMARKS[@]}"
+echo "  Text-to-SQL Experiment — Job Submission"
+echo "  Model set:  $MODEL_SET (${#MODELS[@]} models)"
+echo "  Models:     ${MODELS[*]}"
+echo "  Benchmarks: ${BENCHMARKS[*]}"
 echo "  Dry run:    $DRY_RUN"
 echo "============================================================"
 echo ""

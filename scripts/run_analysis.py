@@ -21,6 +21,7 @@ from loguru import logger
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from src.evaluation.metrics import normalize_sql
 from src.utils.logger import setup_logger
 
 
@@ -127,8 +128,7 @@ def run_e3(results: list[dict]):
         for diff, group in sorted(diff_groups.items()):
             correct = sum(
                 1 for p in group
-                if p["predicted_sql"].strip().lower().rstrip(";")
-                == p["gold_sql"].strip().lower().rstrip(";")
+                if normalize_sql(p["predicted_sql"]) == normalize_sql(p["gold_sql"])
             )
             difficulty_rows.append({
                 "model_id": r["model_id"],
@@ -153,8 +153,7 @@ def run_e3(results: list[dict]):
         for feat, group in sorted(feature_groups.items()):
             correct = sum(
                 1 for p in group
-                if p["predicted_sql"].strip().lower().rstrip(";")
-                == p["gold_sql"].strip().lower().rstrip(";")
+                if normalize_sql(p["predicted_sql"]) == normalize_sql(p["gold_sql"])
             )
             feature_rows.append({
                 "model_id": r["model_id"],

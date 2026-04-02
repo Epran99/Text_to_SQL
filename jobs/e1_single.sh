@@ -8,7 +8,7 @@
 #
 #  Example:
 #    sbatch jobs/e1_single.sh tinyllama-1.1b spider
-#    sbatch jobs/e1_single.sh zephyr-7b wikisql
+#    sbatch jobs/e1_single.sh mistral-7b wikisql
 # ============================================================
 
 #SBATCH --job-name=e1_single

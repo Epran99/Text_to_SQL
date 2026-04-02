@@ -1,8 +1,8 @@
 # Global project configuration
 
 project:
-  name: "text_sql_slm_study"
-  description: "Exploring Ability of SLMs in Database Study"
+  name: "text_sql_slm_llm_study"
+  description: "Comparative Study of SLMs and LLMs for Text-to-SQL"
   seed: 42
 
 # Models to evaluate
@@ -19,10 +19,6 @@ models:
     family: "tinyllama"
     size: "1.1B"
     quantization: null
-  - name: "HuggingFaceH4/zephyr-7b-beta"
-    family: "zephyr"
-    size: "7B"
-    quantization: "4bit"
   - name: "google/gemma-2b-it"
     family: "gemma"
     size: "2B"
@@ -31,14 +27,18 @@ models:
     family: "phi"
     size: "1.5B"
     quantization: null
-  - name: "openlm-research/open_llama_3b"
-    family: "open-llama"
-    size: "3B"
-    quantization: null
   - name: "microsoft/phi-3-mini-4k-instruct"
     family: "phi"
     size: "3.8B"
     quantization: null
+  - name: "meta-llama/Llama-3.1-8B-Instruct"
+    family: "llama-3.1"
+    size: "8B"
+    quantization: "4bit"
+  - name: "mistralai/Mistral-7B-Instruct-v0.3"
+    family: "mistral"
+    size: "7B"
+    quantization: "4bit"
 
 # Benchmarks
 benchmarks:

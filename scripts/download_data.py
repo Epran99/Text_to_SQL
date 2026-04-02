@@ -97,69 +97,82 @@ def download_spider(data_dir: Path):
 
 
 def download_bird(data_dir: Path):
-    """Download BIRD benchmark."""
+    """Download BIRD benchmark from HuggingFace."""
     bird_dir = data_dir / "bird"
     bird_dir.mkdir(parents=True, exist_ok=True)
 
     ensure_package("datasets")
-    ensure_package("gdown")
 
-    import gdown
+    from datasets import load_dataset
 
-    print("\n[BIRD] Downloading BIRD benchmark...")
+    print("\n[BIRD] Downloading BIRD benchmark from HuggingFace...")
 
-    # BIRD dev set from Google Drive (official link)
-    dev_zip = bird_dir / "bird_dev.zip"
     if not (bird_dir / "dev.json").exists():
-        print("[BIRD] Downloading dev set...")
-        try:
-            gdown.download(
-                "https://drive.google.com/uc?id=1CPNmDW03gTEAGOIST8VmUJ4xDYseHqX_",
-                str(dev_zip),
-                quiet=False,
-            )
-            if dev_zip.exists():
-                with zipfile.ZipFile(dev_zip, "r") as z:
-                    z.extractall(bird_dir)
-                dev_zip.unlink(missing_ok=True)
-                print("  Extracted BIRD dev set")
+        ds = None
+        # Try multiple HF sources and splits
+        sources = [
+            ("Li/bird", "validation"),
+            ("Li/bird", "train"),
+            ("NESPED-GEN/bird", "validation"),
+            ("NESPED-GEN/bird", "train"),
+        ]
+        used_source = None
+        used_split = None
+        for source, split in sources:
+            try:
+                print(f"  Trying {source} split={split}...")
+                ds = load_dataset(source, split=split)
+                used_source = source
+                used_split = split
+                print(f"  Loaded {len(ds)} examples from {source}/{split}")
+                break
+            except Exception:
+                continue
 
-                # Rename/move files if needed (BIRD zip structure varies)
-                for candidate in ["dev.json", "dev/dev.json"]:
-                    src = bird_dir / candidate
-                    if src.exists() and candidate != "dev.json":
-                        shutil.move(str(src), str(bird_dir / "dev.json"))
-                        break
-            else:
-                raise FileNotFoundError("Download failed")
-        except Exception as e:
-            print(f"  WARNING: Automated download failed ({e}).")
+        if ds is None:
+            print("  WARNING: Could not load BIRD from any HuggingFace source.")
             print("  Please download BIRD manually from: https://bird-bench.github.io/")
             print(f"  Place dev.json and database/ into: {bird_dir}")
+            print("[BIRD] Done!\n")
+            return
+
+        records = []
+        for item in ds:
+            records.append({
+                "question": item.get("question", ""),
+                "SQL": item.get("SQL", item.get("sql", "")),
+                "db_id": item.get("db_id", ""),
+                "evidence": item.get("evidence", ""),
+                "difficulty": item.get("difficulty", "unknown"),
+            })
+
+        # Save as the appropriate split
+        if used_split == "train":
+            # Save train data and warn that dev is missing
+            train_path = bird_dir / "train.json"
+            with open(train_path, "w", encoding="utf-8") as f:
+                json.dump(records, f, indent=2, ensure_ascii=False)
+            print(f"  Saved {len(records)} examples to train.json")
+            print("  WARNING: No dev/validation split found in HF dataset.")
+            print("  Please download the BIRD dev set manually from:")
+            print("    https://bird-bench.github.io/")
+            print(f"  Place dev.json into: {bird_dir}")
+        else:
+            out_path = bird_dir / "dev.json"
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump(records, f, indent=2, ensure_ascii=False)
+            print(f"  Saved {len(records)} examples to dev.json")
     else:
         print("  dev.json already exists, skipping.")
 
-    # BIRD databases
+    # BIRD databases — need manual download (too large for HF datasets)
     db_dir = bird_dir / "database"
     if not db_dir.exists():
-        print("[BIRD] Downloading database files...")
-        db_zip = bird_dir / "bird_dev_databases.zip"
-        try:
-            gdown.download(
-                "https://drive.google.com/uc?id=1mHA00fr5_gOhG_xI-Y9xJoH6_X3D2yB7",
-                str(db_zip),
-                quiet=False,
-            )
-            if db_zip.exists():
-                with zipfile.ZipFile(db_zip, "r") as z:
-                    z.extractall(bird_dir)
-                db_zip.unlink(missing_ok=True)
-                print(f"  Databases extracted to {db_dir}")
-            else:
-                raise FileNotFoundError("Download failed")
-        except Exception as e:
-            print(f"  WARNING: Database download failed ({e}).")
-            print(f"  Place database/ folder into: {bird_dir}")
+        print("  NOTE: BIRD SQLite databases are not included in the HF dataset.")
+        print("  Execution accuracy requires the databases. Download them from:")
+        print("    https://bird-bench.github.io/")
+        print(f"  Place the database/ folder into: {bird_dir}")
+        print("  (Exact match and valid SQL rate will still work without databases.)")
     else:
         print(f"  Database directory already exists: {db_dir}")
 
@@ -167,7 +180,7 @@ def download_bird(data_dir: Path):
 
 
 def download_wikisql(data_dir: Path):
-    """Download WikiSQL dataset from HuggingFace."""
+    """Download WikiSQL dataset from HuggingFace (script-free source)."""
     wikisql_dir = data_dir / "wikisql"
     wikisql_dir.mkdir(parents=True, exist_ok=True)
 
@@ -177,16 +190,24 @@ def download_wikisql(data_dir: Path):
 
     print("\n[WikiSQL] Downloading from HuggingFace...")
 
-    try:
-        ds = load_dataset("wikisql", trust_remote_code=True)
-    except Exception as e:
-        print(f"  WARNING: Could not load WikiSQL: {e}")
-        print("  Trying alternative source...")
+    # Use a script-free mirror since the original wikisql dataset relies on
+    # a loading script that newer versions of `datasets` no longer support.
+    ds = None
+    sources = ["htriedman/wikisql", "kaxap/wikisql", "CohereForAI/wikisql"]
+    for source in sources:
         try:
-            ds = load_dataset("Salesforce/wikisql", trust_remote_code=True)
-        except Exception as e2:
-            print(f"  ERROR: Failed to download WikiSQL: {e2}")
-            return
+            print(f"  Trying {source}...")
+            ds = load_dataset(source)
+            print(f"  Loaded from {source}")
+            break
+        except Exception as e:
+            print(f"  {source} failed: {e}")
+
+    if ds is None:
+        print("  ERROR: All WikiSQL sources failed.")
+        print("  Please download WikiSQL manually and place .jsonl files into:")
+        print(f"  {wikisql_dir}")
+        return
 
     for split_name in ["train", "validation", "test"]:
         if split_name in ds:
@@ -195,17 +216,29 @@ def download_wikisql(data_dir: Path):
             count = 0
             with open(out_path, "w", encoding="utf-8") as f:
                 for item in ds[split_name]:
-                    record = {
-                        "question": item.get("question", ""),
-                        "table_id": item.get("table", {}).get("id", "") if isinstance(item.get("table"), dict) else "",
-                        "sql": item.get("sql", {}),
-                        "human_readable": item.get("human_readable", ""),
-                    }
-                    # Try to extract the human-readable SQL
-                    if not record["human_readable"]:
+                    # htriedman/wikisql uses: input (question), output (SQL)
+                    # Original wikisql uses: question, sql.human_readable, table_id
+                    # Detect which schema and normalize.
+                    if "input" in item and "output" in item:
+                        question = item["input"]
+                        human_readable = item["output"]
+                        table_id = ""
+                    else:
+                        question = item.get("question", "")
                         sql_obj = item.get("sql", {})
-                        if isinstance(sql_obj, dict):
-                            record["human_readable"] = sql_obj.get("human_readable", "")
+                        if not isinstance(sql_obj, dict):
+                            sql_obj = {}
+                        human_readable = sql_obj.get("human_readable", "")
+                        table = item.get("table", {})
+                        table_id = table.get("id", "") if isinstance(table, dict) else ""
+
+                    record = {
+                        "question": question,
+                        "table_id": table_id,
+                        "sql": {
+                            "human_readable": human_readable,
+                        },
+                    }
                     f.write(json.dumps(record, ensure_ascii=False) + "\n")
                     count += 1
             print(f"  Saved {count} examples to {out_path.name}")

@@ -7,6 +7,8 @@ Usage:
     python scripts/run_experiment.py --experiment E1 --benchmark spider --limit 50
 """
 
+from __future__ import annotations
+
 import argparse
 import csv
 import json
@@ -128,7 +130,11 @@ def run_single(
         })
 
     # 4. Compute metrics
-    metrics = compute_metrics(predictions, db_base_path)
+    metrics = compute_metrics(
+        predictions,
+        db_base_path,
+        skip_execution_accuracy=(benchmark == "wikisql"),
+    )
     metrics["avg_generation_time"] = round(total_time / len(predictions), 3)
     metrics["total_time_s"] = round(total_time, 1)
 
@@ -213,6 +219,18 @@ def run_e2(plan: dict, model_filter: str | None, limit: int | None):
             few_shot_ex = _load_few_shot_examples("spider", n=3)
 
         for mcfg in models:
+            # Reuse E1 zero-shot Spider results when available to avoid
+            # re-running the same (model, spider, zero_shot) inference.
+            if strategy == "zero_shot":
+                existing = _find_existing_result(mcfg["id"], "spider", "zero_shot")
+                if existing:
+                    logger.info(
+                        f"Reusing E1 result for {mcfg['id']} / spider / zero_shot: "
+                        f"{existing['_file']}"
+                    )
+                    all_results.append(existing)
+                    continue
+
             res = run_single(
                 mcfg, "spider", "dev", strategy, plan,
                 limit=limit, few_shot_examples=few_shot_ex,
@@ -224,7 +242,7 @@ def run_e2(plan: dict, model_filter: str | None, limit: int | None):
 
 
 def _load_few_shot_examples(benchmark: str, n: int = 3) -> list[dict]:
-    """Load n examples from the training set for few-shot prompting."""
+    """Load n examples from the training set for few-shot prompting, with real schemas."""
     train_path = Path(f"data/raw/{benchmark}/train.json")
     if not train_path.exists():
         logger.warning(f"No training data for few-shot: {train_path}")
@@ -233,15 +251,40 @@ def _load_few_shot_examples(benchmark: str, n: int = 3) -> list[dict]:
     with open(train_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
+    db_base_path = f"data/raw/{benchmark}/database"
+    preprocessor = DataPreprocessor()
+
     # Pick first n examples (could be randomized with seed)
     examples = []
     for item in data[:n]:
-        examples.append({
+        raw = {
             "question": item.get("question", ""),
             "query": item.get("query", item.get("SQL", "")),
-            "schema": "",  # Will be filled in by preprocessor if needed
+            "db_id": item.get("db_id", ""),
+        }
+        processed = preprocessor.prepare_example(raw, db_base_path)
+        examples.append({
+            "question": raw["question"],
+            "query": raw["query"],
+            "schema": processed.get("schema", ""),
         })
     return examples
+
+
+def _save_summary_csv(results: list[dict], path: str):
+    def _find_existing_result(model_id: str, benchmark: str, strategy: str) -> dict | None:
+        """Return the most recent saved result for a (model, benchmark, strategy) combo."""
+        pred_dir = Path("results/predictions")
+        if not pred_dir.exists():
+            return None
+        pattern = f"{model_id}_{benchmark}_{strategy}_*.json"
+        matches = sorted(pred_dir.glob(pattern), reverse=True)  # newest first
+        if not matches:
+            return None
+        with open(matches[0], "r", encoding="utf-8") as f:
+            data = json.load(f)
+        data["_file"] = matches[0].name
+        return data
 
 
 def _save_summary_csv(results: list[dict], path: str):
@@ -261,7 +304,7 @@ def _save_summary_csv(results: list[dict], path: str):
             "benchmark": r["benchmark"],
             "prompt_strategy": r["prompt_strategy"],
             "num_examples": r["num_examples"],
-            "execution_accuracy": m.get("execution_accuracy", 0),
+            "execution_accuracy": m.get("execution_accuracy"),  # None for WikiSQL
             "exact_match": m.get("exact_match", 0),
             "valid_sql_rate": m.get("valid_sql_rate", 0),
             "avg_generation_time": m.get("avg_generation_time", 0),

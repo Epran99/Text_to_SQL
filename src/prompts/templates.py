@@ -3,6 +3,8 @@ Prompt templates for Text-to-SQL generation with SLMs.
 Supports zero-shot, few-shot, and chain-of-thought strategies.
 """
 
+from __future__ import annotations
+
 from typing import Any
 
 
