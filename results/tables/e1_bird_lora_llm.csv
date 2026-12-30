@@ -1,0 +1,2 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+qwen2.5-coder-7b,7.0,llm,bird,lora_zero_shot,1534,0.2542372881355932,,0.060625814863103,1.0,5.031

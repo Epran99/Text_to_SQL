@@ -1,0 +1,3 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+llama-3.1-8b,8.0,llm,bird,chain_of_thought,1534,0.2242503259452412,,0.013689700130378096,1.0,8.096
+qwen2.5-coder-7b,7.0,llm,bird,chain_of_thought,1534,0.2633637548891786,,0.060625814863103,1.0,7.279

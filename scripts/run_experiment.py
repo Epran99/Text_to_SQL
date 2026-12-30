@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sys
 import time
 from datetime import datetime
@@ -28,6 +29,19 @@ from src.evaluation.metrics import compute_metrics, is_valid_sql
 from src.models.slm_wrapper import SLMWrapper
 from src.prompts.templates import PromptBuilder
 from src.utils.logger import setup_logger
+
+
+def _is_gated_repo_error(exc: Exception) -> bool:
+    """Return True if an exception indicates gated/restricted HF model access."""
+    msg = str(exc).lower()
+    gated_markers = [
+        "gated repo",
+        "cannot access gated repo",
+        "you are trying to access a gated repo",
+        "403 client error",
+        "restricted and you are not in the authorized list",
+    ]
+    return any(marker in msg for marker in gated_markers)
 
 
 # ------------------------------------------------------------------ #
@@ -63,11 +77,23 @@ def run_single(
     prompt_strategy: str,
     plan: dict,
     limit: int | None = None,
+    offset: int | None = None,
     few_shot_examples: list | None = None,
+    lora_path: str | None = None,
+    max_new_tokens: int | None = None,
 ) -> dict:
-    """Run inference + evaluation for one (model, benchmark, strategy) combo."""
+    """Run inference + evaluation for one (model, benchmark, strategy) combo.
+
+    max_new_tokens, if given, overrides both the per-model config default and
+    the hardcoded 512 -- needed for SynSQL-style models that emit a long
+    <think> block before the <answer> SQL.
+    """
 
     run_id = f"{model_cfg['id']}_{benchmark}_{prompt_strategy}"
+    if lora_path:
+        run_id += "_lora"
+    if offset is not None:
+        run_id += f"_shard{offset}"
     logger.info(f"=== RUN: {run_id} ===")
 
     # 1. Load data
@@ -78,6 +104,8 @@ def run_single(
     loader = BenchmarkLoader(data_dir)
     examples = loader.load(benchmark, split)
 
+    if offset:
+        examples = examples[offset:]
     if limit:
         examples = examples[:limit]
 
@@ -87,13 +115,41 @@ def run_single(
 
     logger.info(f"Loaded {len(examples)} examples")
 
-    # 2. Load model
+    # 2. Load model. Resolution order for max_new_tokens:
+    #   1. explicit arg (e.g. SynSQL eval needs ~768 for <think>+<answer>)
+    #   2. per-model config (e.g. Pythia's 256 for the BIRD few-shot OOM fix)
+    #   3. hardcoded 512 default
+    model_max_new_tokens = (
+        max_new_tokens
+        if max_new_tokens is not None
+        else int(model_cfg.get("inference_max_new_tokens", 512))
+    )
     model = SLMWrapper(
         model_name=model_cfg["name"],
         quantization=model_cfg.get("quantization"),
-        max_new_tokens=512,
+        max_new_tokens=model_max_new_tokens,
+        lora_path=lora_path,
     )
-    model.load()
+    try:
+        model.load()
+    except Exception as exc:
+        if _is_gated_repo_error(exc):
+            logger.error(
+                f"Skipping {model_cfg['id']} due to gated model access: {model_cfg['name']}"
+            )
+            logger.error(
+                "To run this model, request access on Hugging Face and set "
+                "HUGGINGFACE_HUB_TOKEN (or HF_TOKEN) in your job environment."
+            )
+            return {
+                "run_id": run_id,
+                "model_id": model_cfg["id"],
+                "benchmark": benchmark,
+                "prompt_strategy": prompt_strategy,
+                "error": "gated_repo_access_denied",
+                "error_detail": str(exc),
+            }
+        raise
 
     # 3. Run inference
     preprocessor = DataPreprocessor()
@@ -104,30 +160,50 @@ def run_single(
     total_time = 0.0
 
     from tqdm import tqdm
+    import time
 
-    for example in tqdm(examples, desc=f"{model_cfg['id']} / {benchmark}"):
-        processed = preprocessor.prepare_example(example, db_base_path)
-
-        prompt = prompt_builder.build_prompt(
-            strategy=prompt_strategy,
-            question=processed["normalized_question"],
-            schema=processed["schema"],
-            examples=few_shot_examples,
-        )
+    # Resolution order for batch_size:
+    #   1. Per-model override in experiment_plan.yaml (e.g. pythia-2.8b sets it
+    #      to 1 because batch_size 8 OOMs at 2048 context with the LoRA adapter).
+    #   2. INFERENCE_BATCH_SIZE env var (for ad-hoc tuning per job).
+    #   3. Default 8.
+    if "inference_batch_size" in model_cfg:
+        batch_size = int(model_cfg["inference_batch_size"])
+        logger.info(f"Using per-model inference_batch_size={batch_size} from experiment_plan.yaml")
+    else:
+        batch_size = int(os.environ.get("INFERENCE_BATCH_SIZE", "8"))
+    for i in tqdm(range(0, len(examples), batch_size), desc=f"{model_cfg['id']} / {benchmark}"):
+        batch_examples = examples[i:i+batch_size]
+        prompts = []
+        
+        for example in batch_examples:
+            processed = preprocessor.prepare_example(example, db_base_path)
+            prompt = prompt_builder.build_prompt(
+                strategy=prompt_strategy,
+                question=processed["normalized_question"],
+                schema=processed["schema"],
+                examples=few_shot_examples,
+                db_id=example.get("db_id", example.get("table_id", "")),
+            )
+            prompts.append(prompt)
 
         t0 = time.time()
-        predicted_sql = model.generate_sql(prompt)
+        # Generate batch
+        predicted_sqls = model.generate_batch(prompts, batch_size=batch_size)
         gen_time = time.time() - t0
         total_time += gen_time
 
-        predictions.append({
-            "question": example["question"],
-            "gold_sql": example["query"],
-            "predicted_sql": predicted_sql,
-            "db_id": example.get("db_id", example.get("table_id", "")),
-            "difficulty": example.get("difficulty", "unknown"),
-            "generation_time_s": round(gen_time, 3),
-        })
+        avg_gen_time = gen_time / len(batch_examples)
+
+        for example, predicted_sql in zip(batch_examples, predicted_sqls):
+            predictions.append({
+                "question": example["question"],
+                "gold_sql": example["query"],
+                "predicted_sql": predicted_sql,
+                "db_id": example.get("db_id", example.get("table_id", "")),
+                "difficulty": example.get("difficulty", "unknown"),
+                "generation_time_s": round(avg_gen_time, 3),
+            })
 
     # 4. Compute metrics
     metrics = compute_metrics(
@@ -167,6 +243,7 @@ def run_single(
 
     logger.info(
         f"  EX={metrics['execution_accuracy']:.4f}  "
+        f"VES={metrics.get('valid_efficiency_score', 0.0):.4f}  "
         f"EM={metrics['exact_match']:.4f}  "
         f"VR={metrics['valid_sql_rate']:.4f}  "
         f"avg_t={metrics['avg_generation_time']:.2f}s"
@@ -188,7 +265,7 @@ def run_single(
 #  Experiment Executors
 # ------------------------------------------------------------------ #
 
-def run_e1(plan: dict, model_filter: str | None, benchmark_filter: str | None, limit: int | None):
+def run_e1(plan: dict, model_filter: str | None, benchmark_filter: str | None, limit: int | None, offset: int | None = None):
     """E1: Main benchmark comparison (all models × all benchmarks × zero-shot)."""
     models = resolve_models(plan, model_filter)
     benchmarks = ["spider", "bird", "wikisql"]
@@ -199,7 +276,7 @@ def run_e1(plan: dict, model_filter: str | None, benchmark_filter: str | None, l
     for bench in benchmarks:
         split = plan["benchmarks"][bench]["eval_split"]
         for mcfg in models:
-            res = run_single(mcfg, bench, split, "zero_shot", plan, limit=limit)
+            res = run_single(mcfg, bench, split, "zero_shot", plan, limit=limit, offset=offset)
             all_results.append(res)
 
     # Save summary table
@@ -243,15 +320,25 @@ def run_e2(plan: dict, model_filter: str | None, limit: int | None):
 
 def _load_few_shot_examples(benchmark: str, n: int = 3) -> list[dict]:
     """Load n examples from the training set for few-shot prompting, with real schemas."""
-    train_path = Path(f"data/raw/{benchmark}/train.json")
-    if not train_path.exists():
-        logger.warning(f"No training data for few-shot: {train_path}")
+    # BIRD ships train data under train/train.json with a separate train_databases dir.
+    # Spider ships train.json + database/ directly under data/raw/spider/.
+    candidates = [
+        (Path(f"data/raw/{benchmark}/train.json"), f"data/raw/{benchmark}/database"),
+        (Path(f"data/raw/{benchmark}/train/train.json"), f"data/raw/{benchmark}/train/train_databases"),
+    ]
+    train_path = None
+    db_base_path = None
+    for tp, db in candidates:
+        if tp.exists():
+            train_path = tp
+            db_base_path = db
+            break
+    if train_path is None:
+        logger.warning(f"No training data for few-shot: tried {[str(c[0]) for c in candidates]}")
         return []
 
     with open(train_path, "r", encoding="utf-8") as f:
         data = json.load(f)
-
-    db_base_path = f"data/raw/{benchmark}/database"
     preprocessor = DataPreprocessor()
 
     # Pick first n examples (could be randomized with seed)
@@ -305,6 +392,7 @@ def _save_summary_csv(results: list[dict], path: str):
             "prompt_strategy": r["prompt_strategy"],
             "num_examples": r["num_examples"],
             "execution_accuracy": m.get("execution_accuracy"),  # None for WikiSQL
+            "valid_efficiency_score": m.get("valid_efficiency_score"),
             "exact_match": m.get("exact_match", 0),
             "valid_sql_rate": m.get("valid_sql_rate", 0),
             "avg_generation_time": m.get("avg_generation_time", 0),
@@ -342,6 +430,10 @@ def parse_args():
         help="Limit examples per run (for testing)",
     )
     parser.add_argument(
+        "--offset", type=int, default=None,
+        help="Skip first N examples (for dataset sharding)",
+    )
+    parser.add_argument(
         "--plan", type=str, default="experiments/experiment_plan.yaml",
         help="Path to experiment plan YAML",
     )
@@ -356,7 +448,7 @@ def main():
     logger.info(f"Running experiment: {args.experiment}")
 
     if args.experiment in ("E1", "all", "E1E2"):
-        run_e1(plan, args.model, args.benchmark, args.limit)
+        run_e1(plan, args.model, args.benchmark, args.limit, args.offset)
 
     if args.experiment in ("E2", "all", "E1E2"):
         run_e2(plan, args.model, args.limit)

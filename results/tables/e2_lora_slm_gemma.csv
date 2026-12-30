@@ -1,0 +1,5 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+gemma-2b,2.0,instruct,bird,few_shot,1534,0.048239895697522815,,0.005215123859191656,1.0,1.509
+gemma-2b,2.0,instruct,bird,chain_of_thought,1534,0.07170795306388526,,0.00847457627118644,1.0,1.007
+gemma-2b,2.0,instruct,spider,few_shot,1034,0.23017408123791103,,0.03481624758220503,1.0,0.689
+gemma-2b,2.0,instruct,spider,chain_of_thought,1034,0.2437137330754352,,0.0009671179883945841,1.0,0.57

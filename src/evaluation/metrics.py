@@ -7,6 +7,7 @@ Evaluation metrics for Text-to-SQL.
 
 import re
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -60,19 +61,31 @@ def execution_accuracy(
         return False
 
     try:
-        conn = sqlite3.connect(db_path)
+        # Open read-only + immutable: prevents lock contention when multiple
+        # eval jobs read the same BIRD database concurrently on Ceph/NFS.
+        # PRAGMA busy_timeout still works in read-only mode.
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro&immutable=1", uri=True)
         conn.execute(f"PRAGMA busy_timeout = {timeout * 1000}")
         cursor = conn.cursor()
 
-        # Execute gold query
-        cursor.execute(gold_sql)
-        gold_results = set(map(tuple, cursor.fetchall()))
+        def _timeout_handler():
+            conn.interrupt()
 
-        # Execute predicted query
-        cursor.execute(predicted_sql)
-        predicted_results = set(map(tuple, cursor.fetchall()))
+        timer = threading.Timer(float(timeout), _timeout_handler)
+        timer.start()
 
-        conn.close()
+        try:
+            # Execute gold query
+            cursor.execute(gold_sql)
+            gold_results = set(map(tuple, cursor.fetchall()))
+
+            # Execute predicted query
+            cursor.execute(predicted_sql)
+            predicted_results = set(map(tuple, cursor.fetchall()))
+        finally:
+            timer.cancel()
+            conn.close()
+
         return gold_results == predicted_results
 
     except Exception as e:

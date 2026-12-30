@@ -1,0 +1,5 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+qwen2.5-1.5b,1.5,instruct,bird,chain_of_thought,1534,0.07757496740547588,,0.0,1.0,2.136
+qwen2.5-3b,3.0,instruct,bird,chain_of_thought,1534,0.12842242503259452,,0.005867014341590613,1.0,3.65
+smollm2-1.7b,1.7,instruct,bird,chain_of_thought,1534,0.0,,0.0,1.0,0.198
+qwen2.5-coder-7b,7.0,llm,bird,chain_of_thought,1534,0.2646675358539765,,0.061277705345501955,1.0,7.014

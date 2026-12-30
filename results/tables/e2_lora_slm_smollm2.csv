@@ -1,0 +1,5 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+smollm2-1.7b,1.7,instruct,bird,few_shot,1534,0.024119947848761408,,0.003911342894393742,1.0,6.805
+smollm2-1.7b,1.7,instruct,bird,chain_of_thought,1534,0.020860495436766623,,0.001955671447196871,1.0,2.351
+smollm2-1.7b,1.7,instruct,spider,few_shot,1034,0.17794970986460348,,0.024177949709864602,1.0,1.752
+smollm2-1.7b,1.7,instruct,spider,chain_of_thought,1034,0.012572533849129593,,0.0,1.0,0.745

@@ -1,0 +1,56 @@
+#!/bin/bash
+#SBATCH --job-name=rl_ss_gptneo_fi
+#SBATCH --partition=l4
+#SBATCH --exclude=ailab-l4-04
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=15
+#SBATCH --mem=24G
+#SBATCH --time=12:00:00
+#SBATCH --output=rl_synsql_gptneo_from_instruct_%j.out
+#SBATCH --error=rl_synsql_gptneo_from_instruct_%j.err
+
+cd $SLURM_SUBMIT_DIR
+source venv/bin/activate
+[ -f .env ] && source .env
+
+# Stage 3 of the Group A SLM-SQL pipeline for gpt-neo-1.3B:
+#   Stage 1  instruct-lora-gptneo                  (instruction tuning)
+#   Stage 2  synsql-lora-gptneo-from-instruct      (SynSQL-Think-916k SFT)
+#   Stage 3  synsql-lora-gptneo-from-instruct-rl   (GRPO RL, this job)
+#
+# Input:  src/models/synsql-lora-gptneo-from-instruct/
+# Output: src/models/synsql-lora-gptneo-from-instruct-rl/
+#
+# GATED: needs src/models/synsql-lora-gptneo-from-instruct/adapter_config.json,
+# which only lands when the Stage 2 SynSQL SFT finishes (still in flight). Do not
+# submit until that adapter is complete.
+#
+# CRITICAL: --prompt_format=synsql matches the SynSQL training format
+# (Task Overview ... ### Response: <think>...</think><answer>SQL</answer>), and
+# sql_execution_reward extracts SQL from <answer> tags to grade it correctly.
+#
+# Length tuning for this 2048-ctx model (learned from phi-1.5 job 862438, which
+# overflowed 2048):
+#   --max_completion_length 512  budget for <think>+<answer>, matches the Group A
+#                                eval budget (512). Prompt filtered to <=1024 tok
+#                                in build_rl_dataset, so 1024+512=1536 < 2048.
+# RESUME CHAINING: --resume continues from the latest checkpoint-*/ in the output
+# dir, so re-sbatch this same job until adapter_config.json appears in
+# src/models/synsql-lora-gptneo-from-instruct-rl/. gpt-neo (1.3B) is the smallest
+# Group A model, so the 1500-example run likely fits a single 12h segment.
+
+python3 scripts/run_grpo_sql.py \
+    --model gptneo \
+    --sft_adapter src/models/synsql-lora-gptneo-from-instruct \
+    --output_prefix synsql-lora- \
+    --output_suffix=-from-instruct-rl \
+    --prompt_format synsql \
+    --max_examples 1500 \
+    --max_completion_length 512 \
+    --num_generations 4 \
+    --num_train_epochs 1 \
+    --learning_rate 5e-6 \
+    --per_device_train_batch_size 1 \
+    --gradient_accumulation_steps 8 \
+    --beta 0.04 \
+    --resume

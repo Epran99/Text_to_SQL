@@ -1,0 +1,10 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+gpt-neo-1.3b,1.3,base,spider,lora_zero_shot,1034,0.01644100580270793,,0.005802707930367505,1.0,4.08
+phi-1.5,1.5,base,spider,lora_zero_shot,1034,0.18181818181818182,,0.041586073500967116,0.9980657640232108,2.014
+pythia-2.8b,2.8,base,spider,lora_zero_shot,1034,0.24564796905222436,,0.045454545454545456,1.0,2.231
+tinyllama-1.1b,1.1,instruct,spider,lora_zero_shot,1034,0.20889748549323017,,0.025145067698259187,1.0,2.171
+gemma-2b,2.0,instruct,spider,lora_zero_shot,1034,0.3239845261121857,,0.04061895551257253,1.0,1.583
+phi-3-3.8b,3.8,instruct,spider,lora_zero_shot,1034,0.5087040618955513,,0.07156673114119923,1.0,1.866
+qwen2.5-1.5b,1.5,instruct,spider,lora_zero_shot,1034,0.24854932301740812,,0.047388781431334626,1.0,2.29
+qwen2.5-3b,3.0,instruct,spider,lora_zero_shot,1034,0.45164410058027077,,0.09187620889748549,1.0,2.203
+smollm2-1.7b,1.7,instruct,spider,lora_zero_shot,1034,0.2137330754352031,,0.013539651837524178,1.0,2.207

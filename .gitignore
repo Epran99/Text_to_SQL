@@ -30,6 +30,26 @@ data/raw/wikisql/
 *.bin
 *.safetensors
 *.gguf
+*.pt
+
+# Training checkpoint directories
+src/models/*/checkpoint-*/
+
+# Trained adapter metadata (reproducible from base models + training scripts)
+src/models/*/tokenizer.json
+src/models/*/tokenizer_config.json
+src/models/*/special_tokens_map.json
+src/models/*/adapter_config.json
+src/models/*/README.md
+src/models/*/added_tokens.json
+src/models/*/chat_template.jinja
+src/models/*/merges.txt
+src/models/*/vocab.json
+src/models/*/spiece.model
+src/models/*/tokenizer.model
+
+# Raw prediction outputs (regenerable by rerunning jobs/*.sh)
+results/predictions/
 
 # Results (optional — uncomment to track)
 # results/predictions/
@@ -43,6 +63,20 @@ Thumbs.db
 
 # Logs
 experiments/logs/
+
+# SLURM artifacts
+*.err
+*.out
+*.err.save
+*.out.save
+
+# Dataset archives
+*.tar.bz2
+*.tar.gz
+*.zip
+
+# Stray inner logs folder
+/Text_to_SQL/
 
 # Weights & Biases
 wandb/

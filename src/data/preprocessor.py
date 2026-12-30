@@ -27,7 +27,10 @@ class SchemaLinearizer:
             logger.warning(f"Database file not found: {db_path}")
             return ""
 
-        conn = sqlite3.connect(db_path)
+        # Open read-only + immutable: disables POSIX locking and journal/WAL
+        # creation. Required for concurrent reads on Ceph/NFS where SQLite's
+        # advisory locks don't work reliably ("locking protocol" errors).
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro&immutable=1", uri=True)
         cursor = conn.cursor()
 
         # Get all tables
@@ -76,7 +79,10 @@ class SchemaLinearizer:
         if not Path(db_path).exists():
             return ""
 
-        conn = sqlite3.connect(db_path)
+        # Open read-only + immutable: disables POSIX locking and journal/WAL
+        # creation. Required for concurrent reads on Ceph/NFS where SQLite's
+        # advisory locks don't work reliably ("locking protocol" errors).
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro&immutable=1", uri=True)
         cursor = conn.cursor()
 
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table';")

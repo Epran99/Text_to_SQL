@@ -1,0 +1,2 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+phi-3-3.8b,3.8,instruct,spider,csc,1034,0.7311411992263056,,0.12669245647969052,1.0,0

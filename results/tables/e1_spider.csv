@@ -1,0 +1,2 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+qwen2.5-coder-7b,7.0,llm,spider,zero_shot,1034,0.5,,0.2736943907156673,1.0,4.543

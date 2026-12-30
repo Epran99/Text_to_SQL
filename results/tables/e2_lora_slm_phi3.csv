@@ -1,0 +1,5 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+phi-3-3.8b,3.8,instruct,bird,few_shot,1534,0.11538461538461539,,0.037157757496740544,1.0,5.857
+phi-3-3.8b,3.8,instruct,bird,chain_of_thought,1534,0.12972620599739243,,0.03780964797913951,1.0,2.228
+phi-3-3.8b,3.8,instruct,spider,few_shot,1034,0.4864603481624758,,0.08317214700193423,1.0,1.635
+phi-3-3.8b,3.8,instruct,spider,chain_of_thought,1034,0.41682785299806574,,0.019342359767891684,1.0,1.265

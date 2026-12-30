@@ -1,0 +1,2 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,exact_match,valid_sql_rate,avg_generation_time
+llama-3.1-8b,8.0,llm,spider,few_shot,1034,0.6750483558994197,0.23500967117988394,1.0,7.512

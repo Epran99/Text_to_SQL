@@ -1,0 +1,3 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,exact_match,valid_sql_rate,avg_generation_time
+phi-1.5,1.5,base,spider,few_shot,1034,0.22727272727272727,0.11315280464216634,1.0,2.66
+gemma-2b,2.0,instruct,spider,few_shot,1034,0.33268858800773693,0.20406189555125726,1.0,0.48

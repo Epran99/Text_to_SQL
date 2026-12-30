@@ -1,0 +1,7 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,exact_match,valid_sql_rate,avg_generation_time
+gpt-neo-1.3b,1.3,base,spider,cot,1034,0.0,0.0,0.9980657640232108,2.598
+phi-1.5,1.5,base,spider,cot,1034,0.037717601547388784,0.019342359767891684,0.9990328820116054,1.947
+pythia-2.8b,2.8,base,spider,cot,1034,0.02127659574468085,0.006769825918762089,1.0,3.244
+tinyllama-1.1b,1.1,instruct,spider,cot,1034,0.086073500967118,0.01644100580270793,1.0,1.798
+gemma-2b,2.0,instruct,spider,cot,1034,0.25338491295938104,0.0367504835589942,1.0,1.076
+phi-3-3.8b,3.8,instruct,spider,cot,1034,0.5764023210831721,0.02611218568665377,1.0,4.013

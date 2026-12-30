@@ -49,6 +49,11 @@ models:
       size_b: 2.8
       type: "base"
       quantization: null
+      # Pythia at 2.8B has a 2048-token positional cap. Default
+      # INFERENCE_BATCH_SIZE=8 + max_new_tokens=512 causes OOM during prefill
+      # for BIRD few-shot / CoT prompts. These overrides keep memory bounded.
+      inference_batch_size: 1
+      inference_max_new_tokens: 256
 
   # --- Instruction-tuned models ---
   instruct_models:
@@ -73,12 +78,51 @@ models:
       type: "instruct"
       quantization: null
 
+    - id: "qwen2.5-1.5b"
+      name: "Qwen/Qwen2.5-1.5B-Instruct"
+      family: "qwen2.5"
+      size_b: 1.5
+      type: "instruct"
+      quantization: null
+
+    - id: "qwen2.5-3b"
+      name: "Qwen/Qwen2.5-3B-Instruct"
+      family: "qwen2.5"
+      size_b: 3.0
+      type: "instruct"
+      quantization: null
+
+    - id: "smollm2-1.7b"
+      name: "HuggingFaceTB/SmolLM2-1.7B-Instruct"
+      family: "smollm2"
+      size_b: 1.7
+      type: "instruct"
+      quantization: null
+
     - id: "llama-3.1-8b"
       name: "meta-llama/Llama-3.1-8B-Instruct"
       family: "llama-3.1"
       size_b: 8.0
       type: "llm"
+      device: "auto"
+      # 4-bit quantization is REQUIRED for single-L4 inference (24 GB VRAM).
+      # The BIRD-SFT LoRA adapter at src/models/bird-lora-llama/ was trained
+      # with 4-bit base, so eval-time 4-bit base is also numerically consistent.
+      # Without this, the fp16 8B model alone takes ~16 GB and OOMs during
+      # prefill at batch_size > 1 (verified OOM on 2026-05-21).
       quantization: "4bit"
+      inference_batch_size: 1
+
+    - id: "qwen2.5-coder-7b"
+      name: "Qwen/Qwen2.5-Coder-7B-Instruct"
+      family: "qwen2.5-coder"
+      size_b: 7.0
+      type: "llm"
+      device: "auto"
+      quantization: "4bit"
+      # Same OOM mitigation as llama-3.1-8b. 7B at 4-bit + LoRA + batch 8
+      # prefill activations approach the L4 24 GB limit; batch_size=1 is safe.
+      inference_batch_size: 1
 
     - id: "mistral-7b"
       name: "mistralai/Mistral-7B-Instruct-v0.3"

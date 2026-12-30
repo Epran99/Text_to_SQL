@@ -1,0 +1,6 @@
+model_id,model_size_b,model_type,benchmark,prompt_strategy,num_examples,execution_accuracy,valid_efficiency_score,exact_match,valid_sql_rate,avg_generation_time
+tinyllama-1.1b,1.1,instruct,bird,synsql_zero_shot,1534,0.058018252933507174,,0.005867014341590613,1.0,3.251
+gemma-2b,2.0,instruct,bird,synsql_zero_shot,1534,0.11016949152542373,,0.01303780964797914,1.0,2.895
+qwen2.5-1.5b,1.5,instruct,bird,synsql_zero_shot,1534,0.11408083441981746,,0.017601043024771838,1.0,3.657
+qwen2.5-3b,3.0,instruct,bird,synsql_zero_shot,1534,0.20534550195567144,,0.02216427640156454,1.0,5.09
+smollm2-1.7b,1.7,instruct,bird,synsql_zero_shot,1534,0.10625814863102999,,0.013689700130378096,1.0,4.263
